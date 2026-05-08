@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Δ1 SSF Pricer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
+</head>
+<body>
+  <div class="bg-grid"></div>
+
+  <main>
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo">Δ<span class="logo-1">1</span></span>
+        <div class="brand-meta">
+          <div class="brand-title">SINGLE STOCK FUTURE</div>
+          <div class="brand-sub">Cost-of-carry · discrete dividends · live yfinance</div>
+        </div>
+      </div>
+      <div class="status-pill" id="status-pill">
+        <span class="dot"></span><span id="status-text">READY</span>
+      </div>
+    </header>
+
+    <section class="layout">
+
+      <div class="panel input-panel">
+        <div class="panel-head">
+          <span class="kicker">Inputs</span>
+        </div>
+        <form id="pricer-form" class="form-stack">
+          <label class="field">
+            <span class="lbl">Ticker</span>
+            <input name="ticker" id="ticker" type="text" placeholder="AAPL" required autocomplete="off" autocapitalize="characters" spellcheck="false" />
+          </label>
+          <label class="field">
+            <span class="lbl">Maturity</span>
+            <input name="maturity" id="maturity" type="date" required min="{{ today }}" />
+          </label>
+
+          <details class="advanced">
+            <summary><span class="caret">▸</span> Advanced overrides</summary>
+            <div class="advanced-body">
+              <label class="field">
+                <span class="lbl">Risk-free rate <small>decimal</small></span>
+                <input name="risk_free_rate" id="risk_free_rate" type="number" step="0.0001" placeholder="auto · ^IRX" />
+              </label>
+              <label class="field">
+                <span class="lbl">Borrow rate <small>decimal</small></span>
+                <input name="borrow_rate" id="borrow_rate" type="number" step="0.0001" placeholder="0.0000" />
+              </label>
+              <label class="check">
+                <input type="checkbox" id="include_implied" checked />
+                <span>Include implied dividends <small>from historical cadence</small></span>
+              </label>
+            </div>
+          </details>
+
+          <button type="submit" id="submit-btn" class="primary">
+            <span class="btn-label">PRICE CONTRACT</span>
+            <span class="btn-arrow">→</span>
+          </button>
+        </form>
+
+        <div class="formula-block">
+          <span class="kicker">Model</span>
+          <code class="formula">F = (S − PV(D)) · e<sup>(r+b)·T</sup></code>
+          <div class="model-notes">
+            <span>ACT/365</span><span>·</span><span>continuous compounding</span><span>·</span><span>discrete dividends</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel result-panel" id="result-panel">
+
+        <div class="result-head">
+          <div class="ticker-block">
+            <span class="kicker">Contract</span>
+            <div class="ticker-line">
+              <span id="r-ticker" class="ticker-sym">—</span>
+              <span class="sep">·</span>
+              <span id="r-maturity" class="maturity">—</span>
+            </div>
+            <div class="ticker-meta">
+              <span id="r-days">—</span><span class="sep">·</span>
+              <span id="r-yf">—</span>
+            </div>
+          </div>
+          <div class="basis-pill" id="basis-pill">
+            <span class="kicker">Basis</span>
+            <span id="r-basis" class="basis-val">—</span>
+          </div>
+        </div>
+
+        <div class="hero">
+          <div class="kicker">Theoretical fair value</div>
+          <div class="fair-value">
+            <span id="r-fair" class="fv-num">———</span>
+            <span id="r-ccy" class="fv-ccy"></span>
+          </div>
+          <div class="hero-sub">
+            <span class="kicker-inline">Spot</span>
+            <span id="r-spot" class="mono">—</span>
+          </div>
+        </div>
+
+        <div class="calc-breakdown">
+          <span class="kicker">Calculation</span>
+          <div class="calc-rows" id="calc-rows">
+            <div class="calc-row">
+              <span class="calc-lbl">Spot</span>
+              <span class="calc-val mono" id="c-spot">—</span>
+            </div>
+            <div class="calc-row">
+              <span class="calc-lbl">−  PV(dividends)</span>
+              <span class="calc-val mono" id="c-pvd">—</span>
+            </div>
+            <div class="calc-row calc-divider">
+              <span class="calc-lbl">Adjusted spot</span>
+              <span class="calc-val mono" id="c-adj">—</span>
+            </div>
+            <div class="calc-row">
+              <span class="calc-lbl">×  Carry factor <span class="muted-inline" id="c-carry-meta">—</span></span>
+              <span class="calc-val mono" id="c-carry">—</span>
+            </div>
+            <div class="calc-row calc-result">
+              <span class="calc-lbl">Fair value</span>
+              <span class="calc-val mono" id="c-fair">—</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric"><span class="kicker">Risk-free</span><span class="mono" id="m-rate">—</span><span class="metric-sub" id="m-rate-source">—</span></div>
+          <div class="metric"><span class="kicker">Borrow</span><span class="mono" id="m-borrow">—</span><span class="metric-sub">decimal · annualised</span></div>
+          <div class="metric"><span class="kicker">Days to maturity</span><span class="mono" id="m-days">—</span><span class="metric-sub" id="m-yf">—</span></div>
+          <div class="metric"><span class="kicker">Currency</span><span class="mono" id="m-ccy">—</span><span class="metric-sub">underlier ccy</span></div>
+        </div>
+
+        <div id="cadence-wrap" class="cadence hidden">
+          <div class="cadence-head">
+            <span class="kicker">Dividend cadence <span class="cadence-source">historical</span></span>
+            <span class="confidence-pill" id="confidence-pill">—</span>
+          </div>
+          <div class="cadence-grid">
+            <div><span class="kicker">Pattern</span><span class="mono" id="cad-label">—</span></div>
+            <div><span class="kicker">Median interval</span><span class="mono" id="cad-interval">—</span></div>
+            <div><span class="kicker">Variance (σ)</span><span class="mono" id="cad-std">—</span></div>
+            <div><span class="kicker">History</span><span class="mono" id="cad-history">—</span></div>
+            <div><span class="kicker">Last paid</span><span class="mono" id="cad-last">—</span></div>
+            <div><span class="kicker">Last amount</span><span class="mono" id="cad-amt">—</span></div>
+          </div>
+        </div>
+
+        <div id="r-divs-wrap" class="divs hidden">
+          <div class="kicker">Dividends modelled</div>
+          <table id="r-divs"><thead><tr><th>Ex-date</th><th>Source</th><th class="num">Amount</th><th class="num">PV</th></tr></thead><tbody></tbody></table>
+        </div>
+
+        <div id="r-notes" class="notes"></div>
+
+      </div>
+    </section>
+
+    <section id="error" class="panel error hidden"></section>
+  </main>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
